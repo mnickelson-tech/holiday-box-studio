@@ -17,14 +17,14 @@
 <section class="panel"><h2>3. Template and export</h2><p class="sub">Upload one PNG of your actual candy-cane box and champagne-gold garland. For best results it should have a transparent center and exterior so the student photo can sit underneath the front frame.</p>
 <label class="file-label" for="template">Upload box overlay PNG</label><input id="template" type="file" accept="image/png,image/webp">
 <div class="row" style="margin-top:10px"><button id="removeTemplate">Remove overlay</button></div>
-<label class="control">Photo size <span id="scaleValue">100%</span><input type="range" id="scale" min="20" max="250" value="100"></label>
+<div class="stack"><button id="green">Remove green screen</button><button id="ai">AI person cutout</button><button id="bulkGreen">Remove green from all</button><select id="mode"><option value="move">Move photo</option><option value="erase">Erase brush</option><option value="restore">Restore brush</option></select><label class="control">Brush size<input id="brush" type="range" min="5" max="100" value="30"></label><button id="undo">Undo mask edit</button><button id="original">Restore original photo</button><p id="status" class="sub" role="status"></p></div><label class="control">Photo size <span id="scaleValue">100%</span><input type="range" id="scale" min="20" max="250" value="100"></label>
 <label class="control">Horizontal position <span id="xValue">0</span><input type="range" id="x" min="-600" max="600" value="0"></label>
 <label class="control">Vertical position <span id="yValue">0</span><input type="range" id="y" min="-600" max="600" value="0"></label>
 <label class="switch"><input type="checkbox" id="showImage" checked> Show original photo</label>
 <label class="switch"><input type="checkbox" id="showTemplate" checked> Show box overlay</label>
 <div class="stack" style="margin-top:18px"><button id="download" class="primary">Download current PNG</button><button id="downloadAll" class="primary">Download all as ZIP</button></div>
 <p class="sub">Exports are 1200 × 1200 PNG files. Transparency is preserved wherever the layers are transparent.</p>
-<div class="tip">Background removal and touch-up brushes are planned for the next version. This version DOES NOT remove backgrounds automatically. To keep the actual student unchanged, use a transparent student cutout, or start with a photo that already has the correct background.</div>
+<div class="tip">Green removal may affect green clothing. AI cutout downloads a model on first use and may miss fine edges. Use restore and erase brushes to correct the mask.</div>
 </section></main><div class="foot">Holiday Box Studio · Local browser editing · No student image storage</div>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
@@ -35,7 +35,7 @@ const fields=['scale','x','y'], imageCache=new Map();
 function loadImage(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Unable to load image'));i.src=src})}
 function current(){return photos[active]||null}
 function controls(){const p=current();fields.forEach(id=>{const input=$(id);input.value=p?p[id]:id==='scale'?100:0;$(id+'Value').textContent=id==='scale'?input.value+'%':input.value});$('currentName').textContent=p?p.name+' · Drag photo to position':'Upload a photo to begin. Drag the student photo to reposition it.'}
-function paint(imgCtx,p){imgCtx.clearRect(0,0,1200,1200);if(p&&$('showImage').checked&&p.img){const im=p.img,base=Math.max(1200/im.width,1200/im.height),w=im.width*base*p.scale/100,h=im.height*base*p.scale/100;imgCtx.drawImage(im,(1200-w)/2+p.x,(1200-h)/2+p.y,w,h)}if(overlay&&$('showTemplate').checked)imgCtx.drawImage(overlay,0,0,1200,1200)}
+function paint(imgCtx,p){imgCtx.clearRect(0,0,1200,1200);if(p&&$('showImage').checked&&p.img){const im=p.edited||p.img,base=Math.max(1200/im.width,1200/im.height),w=im.width*base*p.scale/100,h=im.height*base*p.scale/100;imgCtx.drawImage(im,(1200-w)/2+p.x,(1200-h)/2+p.y,w,h)}if(overlay&&$('showTemplate').checked)imgCtx.drawImage(overlay,0,0,1200,1200)}
 function draw(){paint(ctx,current());$('count').textContent=photos.length+' photo(s) in queue';$('prev').disabled=active<=0;$('next').disabled=active<0||active>=photos.length-1;$('download').disabled=active<0;$('downloadAll').disabled=!photos.length;controls()}
 function renderQueue(){const q=$('queue');q.replaceChildren();photos.forEach((p,i)=>{const el=document.createElement('div');el.className='item';el.setAttribute('aria-current',String(i===active));el.tabIndex=0;const im=document.createElement('img');im.src=p.url;im.alt='';const title=document.createElement('span');title.textContent=p.name;el.append(im,title);el.onclick=()=>select(i);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(i)}};q.append(el)})}
 function select(i){active=i;renderQueue();draw()}
@@ -47,7 +47,7 @@ $('prev').onclick=()=>{if(active>0)select(active-1)};$('next').onclick=()=>{if(a
 $('reset').onclick=()=>{const p=current();if(!p)return;p.scale=100;p.x=0;p.y=0;draw()};
 fields.forEach(id=>$(id).addEventListener('input',e=>{const p=current();if(!p)return;p[id]=Number(e.target.value);draw()}));
 ['showImage','showTemplate'].forEach(id=>$(id).addEventListener('change',draw));
-canvas.addEventListener('pointerdown',e=>{const p=current();if(!p)return;drag={x:e.clientX,y:e.clientY,startX:p.x,startY:p.y};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointerdown',e=>{const p=current();if(!p||$('mode').value!=='move')return;drag={x:e.clientX,y:e.clientY,startX:p.x,startY:p.y};canvas.setPointerCapture(e.pointerId)});
 canvas.addEventListener('pointermove',e=>{if(!drag||!current())return;const rect=canvas.getBoundingClientRect(),p=current();p.x=Math.round(drag.startX+(e.clientX-drag.x)*1200/rect.width);p.y=Math.round(drag.startY+(e.clientY-drag.y)*1200/rect.height);p.x=Math.max(-600,Math.min(600,p.x));p.y=Math.max(-600,Math.min(600,p.y));draw()});
 canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);
 function blobFor(p){return new Promise(resolve=>{const c=document.createElement('canvas');c.width=1200;c.height=1200;paint(c.getContext('2d'),p);c.toBlob(resolve,'image/png')})}
@@ -55,6 +55,19 @@ function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.
 function safeName(name,i){return (name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,70)||'photo_'+i)+'_holiday_box.png'}
 $('download').onclick=async()=>{const p=current();if(!p)return;const b=await blobFor(p);if(b)downloadBlob(b,safeName(p.name,active+1))};
 $('downloadAll').onclick=async()=>{if(!photos.length)return;if(!window.JSZip){alert('ZIP library unavailable. Check your connection or download photos individually.');return}const button=$('downloadAll');button.disabled=true;button.textContent='Building ZIP…';try{const zip=new JSZip();for(let i=0;i<photos.length;i++){const b=await blobFor(photos[i]);if(b)zip.file(String(i+1).padStart(3,'0')+'_'+safeName(photos[i].name,i+1),b)}downloadBlob(await zip.generateAsync({type:'blob'}),'holiday-box-photos.zip')}catch(err){alert('Could not prepare ZIP: '+err.message)}finally{button.textContent='Download all as ZIP';draw()}};
+function work(p){if(!p.edited){const c=document.createElement('canvas');const k=Math.min(1,1600/Math.max(p.img.width,p.img.height));c.width=Math.round(p.img.width*k);c.height=Math.round(p.img.height*k);c.getContext('2d').drawImage(p.img,0,0,c.width,c.height);p.edited=c}return p.edited}
+function snapshot(p){const c=work(p);p.undo=c.getContext('2d').getImageData(0,0,c.width,c.height)}
+function green(p){snapshot(p);const c=work(p),g=c.getContext('2d'),d=g.getImageData(0,0,c.width,c.height);for(let i=0;i<d.data.length;i+=4){const r=d.data[i],v=d.data[i+1],b=d.data[i+2];const excess=v-Math.max(r,b);if(v>65&&excess>22&&v>r*1.15&&v>b*1.15)d.data[i+3]=Math.round(d.data[i+3]*Math.max(0,1-(excess-22)/45))}g.putImageData(d,0,0)}
+$('green').onclick=()=>{if(current()){green(current());draw()}};
+$('bulkGreen').onclick=()=>{for(const p of photos)green(p);draw();$('status').textContent='Green removal applied to '+photos.length+' photos.'};
+$('undo').onclick=()=>{const p=current();if(p?.undo){work(p).getContext('2d').putImageData(p.undo,0,0);p.undo=null;draw()}};
+$('original').onclick=()=>{const p=current();if(p){p.edited=null;p.undo=null;draw()}};
+let stroke=null;
+function brushPoint(e){const p=stroke;if(!p||p!==current())return;const c=work(p),g=c.getContext('2d'),rect=canvas.getBoundingClientRect(),base=Math.max(1200/c.width,1200/c.height)*p.scale/100;const x=((e.clientX-rect.left)*1200/rect.width-(1200-c.width*base)/2-p.x)/base,y=((e.clientY-rect.top)*1200/rect.height-(1200-c.height*base)/2-p.y)/base,r=Number($('brush').value)/base;g.save();g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.clip();if($('mode').value==='erase'){g.clearRect(x-r,y-r,r*2,r*2)}else{g.clearRect(x-r,y-r,r*2,r*2);g.drawImage(p.img,0,0,c.width,c.height)}g.restore();draw()}
+canvas.addEventListener('pointerdown',e=>{if($('mode').value==='move'||!current())return;stroke=current();snapshot(stroke);canvas.setPointerCapture(e.pointerId);brushPoint(e)});
+canvas.addEventListener('pointermove',e=>{if(stroke)brushPoint(e)});canvas.addEventListener('pointerup',()=>stroke=null);canvas.addEventListener('pointercancel',()=>stroke=null);
+let remover;
+$('ai').onclick=async()=>{const p=current();if(!p)return;const btn=$('ai');btn.disabled=true;$('status').textContent='Loading local AI model; first use may take a while…';try{if(!remover){const mod=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2');mod.env.allowLocalModels=false;remover=await mod.pipeline('image-segmentation','Xenova/segformer-b0-finetuned-ade-512-512',{device:'wasm'})}const results=await remover(p.url);const person=results.find(x=>x.label.toLowerCase()==='person');if(!person)throw Error('No person detected');snapshot(p);const c=work(p),g=c.getContext('2d'),m=document.createElement('canvas');m.width=person.mask.width;m.height=person.mask.height;const mg=m.getContext('2d'),md=mg.createImageData(m.width,m.height);for(let i=0;i<m.width*m.height;i++){md.data[i*4+3]=person.mask.data[i*person.mask.channels]}mg.putImageData(md,0,0);g.clearRect(0,0,c.width,c.height);g.drawImage(p.img,0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(m,0,0,c.width,c.height);g.globalCompositeOperation='source-over';draw();$('status').textContent='Person cutout ready. Check edges and restore details if needed.'}catch(e){$('status').textContent='AI cutout failed: '+e.message+' — try green removal or brushes.'}finally{btn.disabled=false}};
 draw();
 })();
 </script></body></html>
