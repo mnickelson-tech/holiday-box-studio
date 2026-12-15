@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Holiday Box Studio</title>
+<style>
+:root{font-family:system-ui,Segoe UI,sans-serif;color:#243046;background:#f7f6f5}*{box-sizing:border-box}body{margin:0}header{background:#8e2538;color:white;padding:20px 25px}header h1{margin:0;font-size:26px}header p{margin:6px 0 0;color:#fff2f3}.wrap{display:grid;grid-template-columns:260px minmax(290px,1fr) 270px;gap:16px;max-width:1450px;margin:18px auto;padding:0 16px}.panel{background:white;border:1px solid #e1dce0;border-radius:12px;padding:16px;min-width:0;box-shadow:0 2px 9px #18273a09}h2{font-size:17px;margin:0 0 15px}.sub{color:#697080;font-size:12px}button,.file-label{appearance:none;cursor:pointer;border:1px solid #ad8f95;border-radius:8px;background:white;color:#822339;padding:9px 12px;font-weight:650;font-size:13px;display:inline-block;text-align:center}button.primary,.file-label.primary{background:#8e2538;color:white;border-color:#8e2538}button:disabled{opacity:.5;cursor:not-allowed}input[type=file]{display:none}.stack{display:grid;gap:9px}.queue{margin-top:12px;max-height:55vh;overflow:auto}.item{display:flex;gap:8px;align-items:center;padding:7px;border:1px solid #e4dfe1;border-radius:8px;margin-bottom:7px;cursor:pointer}.item[aria-current=true]{background:#faeaf0;border-color:#b75671}.item img{width:46px;height:46px;object-fit:cover;border-radius:5px}.item span{font-size:12px;overflow-wrap:anywhere}.stage{display:grid;justify-items:center;gap:10px}.checker{background:conic-gradient(#e9e9e9 25%,white 0 50%,#e9e9e9 0 75%,white 0) 0 0/22px 22px;max-width:100%;border:1px solid #ddd}canvas{display:block;width:min(100%,640px);height:auto;touch-action:none}label.control{display:grid;gap:5px;font-size:13px;font-weight:650;margin:10px 0}label.control input[type=range]{width:100%}.switch{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0}.row{display:flex;gap:8px;flex-wrap:wrap}.tip{background:#fff9e7;border:1px solid #e9d7a6;padding:10px;border-radius:7px;font-size:12px;line-height:1.5}.foot{text-align:center;font-size:12px;color:#667;padding:18px}@media(max-width:900px){.wrap{grid-template-columns:1fr}.queue{max-height:180px}.panel.center{order:-1}}
+</style></head><body>
+<header><h1>🎄 Holiday Box Studio</h1><p>Original students. Consistent boxes. Beautiful holiday photos.</p></header>
+<main class="wrap">
+<section class="panel"><h2>1. Your photos</h2><div class="stack">
+<label class="file-label primary" for="photos">＋ Add photos (multiple)</label><input id="photos" type="file" accept="image/*" multiple>
+<button id="clear">Clear photo queue</button></div><div id="queue" class="queue" aria-label="Photo queue"></div><p class="sub" id="count">No photos selected</p>
+<div class="tip">Student photos stay in your browser and are not uploaded to GitHub or a server. Your browser tab may lose unsaved work if you refresh it.</div>
+</section>
+<section class="panel center"><h2>2. Edit and preview</h2><div class="stage"><div class="checker"><canvas id="canvas" width="1200" height="1200" aria-label="Holiday box preview"></canvas></div>
+<p class="sub" id="currentName">Upload a photo to begin. Drag the student photo to reposition it.</p>
+<div class="row"><button id="prev">← Previous</button><button id="next">Next →</button><button id="reset">Reset position</button></div></div></section>
+<section class="panel"><h2>3. Template and export</h2><p class="sub">Upload one PNG of your actual candy-cane box and champagne-gold garland. For best results it should have a transparent center and exterior so the student photo can sit underneath the front frame.</p>
+<label class="file-label" for="template">Upload box overlay PNG</label><input id="template" type="file" accept="image/png,image/webp">
+<div class="row" style="margin-top:10px"><button id="removeTemplate">Remove overlay</button></div>
+<label class="control">Photo size <span id="scaleValue">100%</span><input type="range" id="scale" min="20" max="250" value="100"></label>
+<label class="control">Horizontal position <span id="xValue">0</span><input type="range" id="x" min="-600" max="600" value="0"></label>
+<label class="control">Vertical position <span id="yValue">0</span><input type="range" id="y" min="-600" max="600" value="0"></label>
+<label class="switch"><input type="checkbox" id="showImage" checked> Show original photo</label>
+<label class="switch"><input type="checkbox" id="showTemplate" checked> Show box overlay</label>
+<div class="stack" style="margin-top:18px"><button id="download" class="primary">Download current PNG</button><button id="downloadAll" class="primary">Download all as ZIP</button></div>
+<p class="sub">Exports are 1200 × 1200 PNG files. Transparency is preserved wherever the layers are transparent.</p>
+<div class="tip">Background removal and touch-up brushes are planned for the next version. This version DOES NOT remove backgrounds automatically. To keep the actual student unchanged, use a transparent student cutout, or start with a photo that already has the correct background.</div>
+</section></main><div class="foot">Holiday Box Studio · Local browser editing · No student image storage</div>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+(()=>{'use strict';
+const $=id=>document.getElementById(id), canvas=$('canvas'),ctx=canvas.getContext('2d');
+let photos=[],active=-1,overlay=null,overlayUrl=null,drag=null;
+const fields=['scale','x','y'], imageCache=new Map();
+function loadImage(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Unable to load image'));i.src=src})}
+function current(){return photos[active]||null}
+function controls(){const p=current();fields.forEach(id=>{const input=$(id);input.value=p?p[id]:id==='scale'?100:0;$(id+'Value').textContent=id==='scale'?input.value+'%':input.value});$('currentName').textContent=p?p.name+' · Drag photo to position':'Upload a photo to begin. Drag the student photo to reposition it.'}
+function paint(imgCtx,p){imgCtx.clearRect(0,0,1200,1200);if(p&&$('showImage').checked&&p.img){const im=p.img,base=Math.max(1200/im.width,1200/im.height),w=im.width*base*p.scale/100,h=im.height*base*p.scale/100;imgCtx.drawImage(im,(1200-w)/2+p.x,(1200-h)/2+p.y,w,h)}if(overlay&&$('showTemplate').checked)imgCtx.drawImage(overlay,0,0,1200,1200)}
+function draw(){paint(ctx,current());$('count').textContent=photos.length+' photo(s) in queue';$('prev').disabled=active<=0;$('next').disabled=active<0||active>=photos.length-1;$('download').disabled=active<0;$('downloadAll').disabled=!photos.length;controls()}
+function renderQueue(){const q=$('queue');q.replaceChildren();photos.forEach((p,i)=>{const el=document.createElement('div');el.className='item';el.setAttribute('aria-current',String(i===active));el.tabIndex=0;const im=document.createElement('img');im.src=p.url;im.alt='';const title=document.createElement('span');title.textContent=p.name;el.append(im,title);el.onclick=()=>select(i);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(i)}};q.append(el)})}
+function select(i){active=i;renderQueue();draw()}
+$('photos').addEventListener('change',async e=>{const files=[...e.target.files];for(const file of files){if(!file.type.startsWith('image/'))continue;const url=URL.createObjectURL(file);try{const img=await loadImage(url);photos.push({name:file.name,img,url,scale:100,x:0,y:0})}catch{URL.revokeObjectURL(url)}}if(active===-1&&photos.length)active=0;renderQueue();draw();e.target.value=''});
+$('template').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);try{const img=await loadImage(u);if(overlayUrl)URL.revokeObjectURL(overlayUrl);overlay=img;overlayUrl=u;draw()}catch{URL.revokeObjectURL(u);alert('Please select a valid PNG or WebP image.')}e.target.value=''});
+$('removeTemplate').onclick=()=>{overlay=null;if(overlayUrl)URL.revokeObjectURL(overlayUrl);overlayUrl=null;draw()};
+$('clear').onclick=()=>{for(const p of photos)URL.revokeObjectURL(p.url);photos=[];active=-1;renderQueue();draw()};
+$('prev').onclick=()=>{if(active>0)select(active-1)};$('next').onclick=()=>{if(active<photos.length-1)select(active+1)};
+$('reset').onclick=()=>{const p=current();if(!p)return;p.scale=100;p.x=0;p.y=0;draw()};
+fields.forEach(id=>$(id).addEventListener('input',e=>{const p=current();if(!p)return;p[id]=Number(e.target.value);draw()}));
+['showImage','showTemplate'].forEach(id=>$(id).addEventListener('change',draw));
+canvas.addEventListener('pointerdown',e=>{const p=current();if(!p)return;drag={x:e.clientX,y:e.clientY,startX:p.x,startY:p.y};canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag||!current())return;const rect=canvas.getBoundingClientRect(),p=current();p.x=Math.round(drag.startX+(e.clientX-drag.x)*1200/rect.width);p.y=Math.round(drag.startY+(e.clientY-drag.y)*1200/rect.height);p.x=Math.max(-600,Math.min(600,p.x));p.y=Math.max(-600,Math.min(600,p.y));draw()});
+canvas.addEventListener('pointerup',()=>drag=null);canvas.addEventListener('pointercancel',()=>drag=null);
+function blobFor(p){return new Promise(resolve=>{const c=document.createElement('canvas');c.width=1200;c.height=1200;paint(c.getContext('2d'),p);c.toBlob(resolve,'image/png')})}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function safeName(name,i){return (name.replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,70)||'photo_'+i)+'_holiday_box.png'}
+$('download').onclick=async()=>{const p=current();if(!p)return;const b=await blobFor(p);if(b)downloadBlob(b,safeName(p.name,active+1))};
+$('downloadAll').onclick=async()=>{if(!photos.length)return;if(!window.JSZip){alert('ZIP library unavailable. Check your connection or download photos individually.');return}const button=$('downloadAll');button.disabled=true;button.textContent='Building ZIP…';try{const zip=new JSZip();for(let i=0;i<photos.length;i++){const b=await blobFor(photos[i]);if(b)zip.file(String(i+1).padStart(3,'0')+'_'+safeName(photos[i].name,i+1),b)}downloadBlob(await zip.generateAsync({type:'blob'}),'holiday-box-photos.zip')}catch(err){alert('Could not prepare ZIP: '+err.message)}finally{button.textContent='Download all as ZIP';draw()}};
+draw();
+})();
+</script></body></html>
