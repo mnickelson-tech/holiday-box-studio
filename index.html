@@ -26,20 +26,21 @@
 <p class="sub">Exports are 1200 × 1200 PNG files. Transparency is preserved wherever the layers are transparent.</p>
 <div class="tip">Green removal may affect green clothing. AI cutout downloads a model on first use and may miss fine edges. Use restore and erase brushes to correct the mask.</div>
 </section></main><div class="foot">Holiday Box Studio · Local browser editing · No student image storage</div>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script async src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
+window.addEventListener('error',e=>{const el=document.getElementById('count');if(el&&e.message)el.textContent='Editor error: '+e.message});
 (()=>{'use strict';
 const $=id=>document.getElementById(id), canvas=$('canvas'),ctx=canvas.getContext('2d');
 let photos=[],active=-1,overlay=null,overlayUrl=null,drag=null;
 const fields=['scale','x','y'], imageCache=new Map();
-function loadImage(src){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Unable to load image'));i.src=src})}
+function loadImage(src){return new Promise((resolve,reject)=>{const i=new Image();const timer=setTimeout(()=>reject(Error('Image loading timed out')),15000);i.onload=()=>{clearTimeout(timer);resolve(i)};i.onerror=()=>{clearTimeout(timer);reject(Error('Unsupported or unreadable image'))};i.src=src})}
 function current(){return photos[active]||null}
 function controls(){const p=current();fields.forEach(id=>{const input=$(id);input.value=p?p[id]:id==='scale'?100:0;$(id+'Value').textContent=id==='scale'?input.value+'%':input.value});$('currentName').textContent=p?p.name+' · Drag photo to position':'Upload a photo to begin. Drag the student photo to reposition it.'}
 function paint(imgCtx,p){imgCtx.clearRect(0,0,1200,1200);if(p&&$('showImage').checked&&p.img){const im=p.edited||p.img,base=Math.max(1200/im.width,1200/im.height),w=im.width*base*p.scale/100,h=im.height*base*p.scale/100;imgCtx.drawImage(im,(1200-w)/2+p.x,(1200-h)/2+p.y,w,h)}if(overlay&&$('showTemplate').checked)imgCtx.drawImage(overlay,0,0,1200,1200)}
 function draw(){paint(ctx,current());$('count').textContent=photos.length+' photo(s) in queue';$('prev').disabled=active<=0;$('next').disabled=active<0||active>=photos.length-1;$('download').disabled=active<0;$('downloadAll').disabled=!photos.length;controls()}
 function renderQueue(){const q=$('queue');q.replaceChildren();photos.forEach((p,i)=>{const el=document.createElement('div');el.className='item';el.setAttribute('aria-current',String(i===active));el.tabIndex=0;const im=document.createElement('img');im.src=p.url;im.alt='';const title=document.createElement('span');title.textContent=p.name;el.append(im,title);el.onclick=()=>select(i);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(i)}};q.append(el)})}
 function select(i){active=i;renderQueue();draw()}
-$('photos').addEventListener('change',async e=>{const files=[...e.target.files];for(const file of files){if(!file.type.startsWith('image/'))continue;const url=URL.createObjectURL(file);try{const img=await loadImage(url);photos.push({name:file.name,img,url,scale:100,x:0,y:0})}catch{URL.revokeObjectURL(url)}}if(active===-1&&photos.length)active=0;renderQueue();draw();e.target.value=''});
+$('photos').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);const status=$('count');status.textContent='Opening '+files.length+' photo(s)…';let errors=[];for(const file of files){let url;try{url=URL.createObjectURL(file);const img=await loadImage(url);photos.push({name:file.name,img,url,scale:100,x:0,y:0});if(active===-1)active=0;renderQueue();draw()}catch(err){if(url)URL.revokeObjectURL(url);errors.push(file.name+': '+err.message)}}e.target.value='';renderQueue();draw();if(errors.length)status.textContent=photos.length+' loaded. Could not open '+errors.join('; ')+'. Try JPG or PNG.'});
 $('template').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);try{const img=await loadImage(u);if(overlayUrl)URL.revokeObjectURL(overlayUrl);overlay=img;overlayUrl=u;draw()}catch{URL.revokeObjectURL(u);alert('Please select a valid PNG or WebP image.')}e.target.value=''});
 $('removeTemplate').onclick=()=>{overlay=null;if(overlayUrl)URL.revokeObjectURL(overlayUrl);overlayUrl=null;draw()};
 $('clear').onclick=()=>{for(const p of photos)URL.revokeObjectURL(p.url);photos=[];active=-1;renderQueue();draw()};
